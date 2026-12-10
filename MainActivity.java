@@ -35,7 +35,8 @@ import java.util.List;
 import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
-    private static final int REQ_IMG = 77;
+    private static final int REQ_IMG = 77, REQ_SFX = 78;
+    private LinearLayout showRow, sfxRow;
 
     private SharedPreferences sp;
     private LinearLayout col, setupCard, styleRow, animRow;
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Ui.BG);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BG);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1C0B3A, Ui.BG, Ui.BG}));
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
@@ -98,6 +99,8 @@ public class MainActivity extends Activity {
         positionCard();
         stylesCard();
         animsCard();
+        showCard();
+        sfxCard();
         fingerCard();
         moreCard();
         privacyCard();
@@ -139,7 +142,9 @@ public class MainActivity extends Activity {
         row.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), 0, Ui.dp(this, 18));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.ic_launcher);
-        int s = Ui.dp(this, 54);
+        logo.setBackground(Ui.box(this, Ui.CARD, 16));
+        logo.setClipToOutline(true);
+        int s = Ui.dp(this, 64);
         row.addView(logo, new LinearLayout.LayoutParams(s, s));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
@@ -316,7 +321,7 @@ public class MainActivity extends Activity {
     private void stylesCard() {
         LinearLayout c = Ui.card(this);
         c.addView(Ui.h(this, "Button style"));
-        c.addView(Ui.sub(this, "10 styles, or import your own photo."));
+        c.addView(Ui.sub(this, "20 styles, or import your own photo."));
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         hs.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
@@ -330,8 +335,8 @@ public class MainActivity extends Activity {
 
     private void fillStyles() {
         styleRow.removeAllViews();
-        for (int i = 0; i < 10; i++) styleRow.addView(styleTile(i));
-        if (FpView.hasCustom(this)) styleRow.addView(styleTile(10));
+        for (int i = 0; i < FpStyles.NAMES.length; i++) styleRow.addView(styleTile(i));
+        if (FpView.hasCustom(this)) styleRow.addView(styleTile(FpStyles.CUSTOM));
         int s = Ui.dp(this, 78);
         TextView add = Ui.tv(this, "+\nPhoto", 13, Ui.ACC2, true);
         add.setGravity(Gravity.CENTER);
@@ -433,6 +438,75 @@ public class MainActivity extends Activity {
         animRow.addView(add);
     }
 
+    private void showCard() {
+        showRow = chipCard("Show animation", "How the button appears. Tap to preview.");
+        fillShow();
+    }
+
+    private void sfxCard() {
+        sfxRow = chipCard("Sound effects", "Plays on unlock. 10 built in, or import your own short sound.");
+        fillSfx();
+    }
+
+    private LinearLayout chipCard(String title, String desc) {
+        LinearLayout c = Ui.card(this);
+        c.addView(Ui.h(this, title));
+        c.addView(Ui.sub(this, desc));
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        hs.addView(row);
+        c.addView(hs);
+        col.addView(c);
+        return row;
+    }
+
+    private void chip(LinearLayout row, String name, boolean sel, View.OnClickListener l) {
+        TextView t = Ui.pill(this, name, sel);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP);
+        lp.rightMargin = Ui.dp(this, 8);
+        t.setOnClickListener(l);
+        row.addView(t, lp);
+    }
+
+    private void fillShow() {
+        showRow.removeAllViews();
+        for (int i = 0; i < FpView.SHOW_NAMES.length; i++) {
+            final int idx = i;
+            chip(showRow, FpView.SHOW_NAMES[i], sp.getInt(Prefs.K_SHOW, 0) == i, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    sp.edit().putInt(Prefs.K_SHOW, idx).apply();
+                    fillShow();
+                    preview.appear(idx);
+                }
+            });
+        }
+    }
+
+    private void fillSfx() {
+        sfxRow.removeAllViews();
+        int sel = sp.getInt(Prefs.K_SFX, 0);
+        for (int i = -1; i <= Sfx.CUSTOM; i++) {
+            final int idx = i;
+            if (i == Sfx.CUSTOM && !Sfx.custom(this).exists()) continue;
+            String name = i < 0 ? "Off" : i == Sfx.CUSTOM ? "My sound" : Sfx.NAMES[i];
+            chip(sfxRow, name, sel == i, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    sp.edit().putInt(Prefs.K_SFX, idx).apply();
+                    fillSfx();
+                    Sfx.preview(MainActivity.this);
+                }
+            });
+        }
+        chip(sfxRow, "+ Import", false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.setType("audio/*");
+                startActivityForResult(i, REQ_SFX);
+            }
+        });
+    }
+
     private void fingerCard() {
         LinearLayout c = Ui.card(this);
         c.addView(Ui.h(this, "Fingerprint"));
@@ -440,7 +514,7 @@ public class MainActivity extends Activity {
         c.addView(fpStatus);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        TextView scan = Ui.pill(this, "Hold thumb to scan", true);
+        TextView scan = Ui.pill(this, "Test scanner", true);
         scan.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startScan(); }
         });
@@ -469,6 +543,7 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void startScan() {
+        ((ScrollView) col.getParent()).smoothScrollTo(0, ((View) previewHolder.getParent()).getTop());
         if (bioStatus() != BiometricManager.BIOMETRIC_SUCCESS) {
             toast("Add a fingerprint in the system settings first.");
             return;
@@ -484,10 +559,15 @@ public class MainActivity extends Activity {
                     .build();
             bp.authenticate(cs, getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
-                    toast("Fingerprint matched");
-                    preview.pulse(1400);
+                    preview.result(1);
                 }
-                @Override public void onAuthenticationFailed() { toast("Not recognised, try again"); }
+                @Override public void onAuthenticationFailed() { preview.result(2); }
+                @Override public void onAuthenticationError(int code, CharSequence msg) {
+                    if (code != 10 && code != 5) {
+                        preview.result(3);
+                        toast(String.valueOf(msg));
+                    }
+                }
             });
         } catch (Throwable t) {
             toast("Fingerprint scan not available here");
@@ -531,7 +611,7 @@ public class MainActivity extends Activity {
         c.addView(sw);
         c.addView(switchRow("Haptic feedback", "Small buzz when you hold the button.", Prefs.K_HAPTIC, true));
         c.addView(switchRow("Idle breathing", "Button gently pulses. Uses a little more battery.", Prefs.K_IDLE, false));
-        c.addView(switchRow("Touch pass-through", "Button is only visual and never blocks your real sensor. No hold animation.", Prefs.K_PASS, false));
+        c.addView(switchRow("Hold effect mode", "Plays your hold animation, but the button blocks the real sensor. Keep OFF to unlock with your finger.", Prefs.K_HOLDFX, false));
         col.addView(c);
     }
 
@@ -561,8 +641,8 @@ public class MainActivity extends Activity {
         c.addView(Ui.h(this, "Privacy"));
         c.addView(Ui.sub(this, "HypeFprint does not steal or collect your info. The app has no internet permission, "
                 + "so nothing can leave your phone. Your real fingerprint is checked only by the system. "
-                + "The lock screen service only draws the button and never reads your screen."));
-        c.addView(Ui.tv(this, "HypeFprint 1.0", 12, Ui.SUB, false));
+                + "While locked, the service checks for the PIN, pattern or password screen to hide the button. Nothing is stored."));
+        c.addView(Ui.tv(this, "HypeFprint 2.0", 12, Ui.SUB, false));
         col.addView(c);
     }
 
@@ -631,6 +711,27 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_SFX && res == RESULT_OK && data != null && data.getData() != null) {
+            try {
+                InputStream in = getContentResolver().openInputStream(data.getData());
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    bytes.write(buf, 0, n);
+                    if (bytes.size() > 2000000) { in.close(); toast("Pick a sound under 2 MB"); return; }
+                }
+                in.close();
+                FileOutputStream fo = new FileOutputStream(Sfx.custom(this));
+                bytes.writeTo(fo);
+                fo.close();
+                sp.edit().putInt(Prefs.K_SFX, Sfx.CUSTOM).apply();
+                fillSfx();
+                Sfx.preview(this);
+            } catch (Throwable t) {
+                toast("Could not import that sound");
+            }
+            return;
+        }
         if (req != REQ_IMG || res != RESULT_OK || data == null || data.getData() == null) return;
         try {
             Uri uri = data.getData();
@@ -652,7 +753,7 @@ public class MainActivity extends Activity {
             FileOutputStream fo = new FileOutputStream(new File(getFilesDir(), "custom_btn.png"));
             out.compress(Bitmap.CompressFormat.PNG, 100, fo);
             fo.close();
-            sp.edit().putInt(Prefs.K_STYLE, 10).apply();
+            sp.edit().putInt(Prefs.K_STYLE, FpStyles.CUSTOM).apply();
             fillStyles();
             updatePreview();
             toast("Photo imported as your button");

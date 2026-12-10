@@ -36,7 +36,9 @@ final class Ui {
     static LinearLayout card(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(box(c, CARD, 24));
+        GradientDrawable bg = box(c, CARD, 24);
+        bg.setStroke(dp(c, 1), 0x44A64BFF);
+        l.setBackground(bg);
         int p = dp(c, 18);
         l.setPadding(p, p, p, p);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);

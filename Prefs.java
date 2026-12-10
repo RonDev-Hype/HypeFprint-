@@ -17,6 +17,10 @@ final class Prefs {
     static final String K_CUSTOM = "custom_anims";
     static final String K_OVERRIDE = "override_hyperos";
 
+    static final String K_SHOW = "show_anim";
+    static final String K_SFX = "sfx";           // -1 off, 0..9 built-in, 10 imported
+    static final String K_HOLDFX = "hold_fx";    // true = button takes touches (blocks the real sensor)
+
     private Prefs() {}
 
     static SharedPreferences sp(Context c) {

@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="a11y_desc">HypeFprint only draws the fingerprint button on your lock screen. It does not read your screen, your typing or any personal data, and the app has no internet access.</string>
+    <string name="a11y_desc">HypeFprint only draws the fingerprint button on your lock screen. While locked it checks whether the PIN, pattern or password screen is open, so the button can hide. Nothing is stored, and the app has no internet access.</string>
 </resources>

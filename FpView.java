@@ -31,6 +31,34 @@ final class FpView extends View {
     private long last;
     private Bitmap custom;
     private Listener listener;
+    private float appear = 1f, resT;
+    private int result; // 0 none, 1 unlocked, 2 wrong, 3 failed
+    private int showAnim;
+
+    /** {start scale, start rotation, start x, start y (in radii), flip: 0 none, 1 X, 2 Y} */
+    static final String[] SHOW_NAMES = {"Pop", "Fade", "Zoom", "Spin", "Spin Back", "Rise", "Drop", "Left", "Right",
+            "Flip", "Roll", "Twist", "Corner", "Swing", "Bloom", "Tumble", "Fold", "Bounce", "Elastic", "Whirl"};
+    private static final float[][] SHOW = {
+            {.5f,0,0,0,0}, {1,0,0,0,0}, {.1f,0,0,0,0}, {.3f,180,0,0,0}, {.3f,-180,0,0,0}, {1,0,0,1.5f,0},
+            {1,0,0,-1.5f,0}, {1,0,-1.5f,0,0}, {1,0,1.5f,0,0}, {1,0,0,0,1}, {.8f,-270,-1.5f,0,0}, {.7f,90,0,0,0},
+            {.4f,0,-1,1,0}, {1,45,0,0,0}, {0,60,0,0,0}, {.5f,360,0,-1,0}, {1,0,0,0,2}, {.8f,0,0,-1.2f,0},
+            {.2f,0,0,0,0}, {0,720,0,0,0}};
+
+    void appear(int anim) {
+        showAnim = Math.max(0, Math.min(SHOW.length - 1, anim));
+        appear = 0f;
+        result = 0;
+        startTick();
+    }
+
+    void result(int r) {
+        result = r;
+        resT = 0f;
+        holding = false;
+        buzz(r != 1);
+        Sfx.play(getContext(), r == 1);
+        startTick();
+    }
 
     FpView(Context c) {
         super(c);
@@ -60,7 +88,7 @@ final class FpView extends View {
         this.btnR = diamPx / 2f;
         this.idle = idle;
         this.haptic = haptic;
-        this.custom = style == 10 ? loadCustom(getContext()) : null;
+        this.custom = style == FpStyles.CUSTOM ? loadCustom(getContext()) : null;
         setAlpha(mode == FX ? 1f : opacity);
         requestLayout();
         invalidate();
@@ -93,7 +121,8 @@ final class FpView extends View {
     }
 
     private boolean needsTick() {
-        return holding || hold > 0.001f || press > 0.01f || idle;
+        return getVisibility() == VISIBLE
+                && (holding || hold > 0.001f || press > 0.01f || idle || appear < 1f || result != 0);
     }
 
     private void startTick() {
@@ -109,6 +138,11 @@ final class FpView extends View {
             float dt = Math.min(0.05f, (now - last) / 1e9f);
             last = now;
             t += dt;
+            appear = Math.min(1f, appear + dt / (showAnim >= 17 ? 0.6f : 0.4f));
+            if (result != 0) {
+                resT += dt;
+                if (resT > 1.8f && mode == BOTH) result = 0;
+            }
             if (holding) hold = Math.min(1f, hold + dt / 0.9f);
             else hold = Math.max(0f, hold - dt / 0.35f);
             if (holding && hold >= 1f && !fullFired) { fullFired = true; buzz(true); }
@@ -139,14 +173,44 @@ final class FpView extends View {
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         if (mode != FX) {
             float sc = 1f - 0.08f * press + (idle ? 0.03f * (float) Math.sin(t * 2.2f) : 0f);
+            float q = 1f - appear, e = 1f - q * q * q;
+            if (showAnim == 17) e = appear < .7f ? appear * appear / .49f : 1f - .25f * (float) Math.sin((appear - .7f) / .3f * Math.PI);
+            if (showAnim == 18 && appear < 1f) e = 1f - (float) (Math.pow(2, -8 * appear) * Math.cos(appear * 14));
+            float[] a = SHOW[showAnim];
+            float k = 1f - e;
             cv.save();
-            cv.scale(sc, sc, cx, cy);
+            cv.translate(a[2] * btnR * k, a[3] * btnR * k);
+            cv.rotate(a[1] * k, cx, cy);
+            float as = sc * (a[0] + (1f - a[0]) * e);
+            cv.scale(a[4] == 1 ? as * e : as, a[4] == 2 ? as * e : as, cx, cy);
+            if (result == 2 || result == 3) cv.translate((float) Math.sin(resT * 45f) * btnR * .12f * Math.max(0f, 1f - resT * 1.6f), 0);
+            int la = appear < 1f ? cv.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * G.clamp(appear * 1.6f))) : -1;
             FpStyles.draw(cv, p, style, cx, cy, btnR, accent, t, hold, d, custom);
+            if (result != 0) drawResult(cv, cx, cy);
+            if (la != -1) cv.restoreToCount(la);
             cv.restore();
         }
         if (mode != BUTTON && spec != null && hold > 0.003f) {
             FpAnims.draw(cv, p, spec, cx, cy, btnR, t, hold, d);
         }
+    }
+
+    private void drawResult(Canvas cv, float cx, float cy) {
+        int col = result == 1 ? Ui.OK : Ui.BAD;
+        float in = G.clamp(resT * 5f);
+        G.fill(cv, p, cx, cy, btnR * .96f, 0xFF08060F, .9f * in);
+        G.glowRing(cv, p, cx, cy, btnR * .9f, btnR * .06f, col, in);
+        String s = result == 1 ? "UNLOCKED" : result == 2 ? "WRONG" : "FAILED";
+        G.reset(p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(G.rgba(0xFFFFFFFF, in));
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setFakeBoldText(true);
+        p.setTextSize(btnR * .4f);
+        float max = btnR * 1.55f, tw = p.measureText(s);
+        if (tw > max) p.setTextSize(btnR * .4f * max / tw);
+        cv.drawText(s, cx, cy + p.getTextSize() * .35f, p);
+        p.setFakeBoldText(false);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {

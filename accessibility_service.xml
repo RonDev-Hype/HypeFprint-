@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:canRetrieveWindowContent="false"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityFlags="flagReportViewIds"
+    android:canRetrieveWindowContent="true"
     android:description="@string/a11y_desc"
     android:notificationTimeout="100"
     android:settingsActivity="com.hypefprint.app.MainActivity" />
