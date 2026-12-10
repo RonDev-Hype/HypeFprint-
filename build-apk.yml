@@ -1,0 +1,77 @@
+name: Build HypeFprint APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Arrange project (flat files -> Android layout)
+        run: |
+          set -e
+          SETTINGS=$(find . -maxdepth 2 -name settings.gradle -not -path './.git/*' | head -n 1)
+          PROJ=$(dirname "$SETTINGS")
+          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
+          cd "$PROJ"
+          APP=app/src/main
+          mkdir -p "$APP/java/com/hypefprint/app" "$APP/res/values" "$APP/res/xml" "$APP/res/mipmap-xxxhdpi"
+          mv ./*.java "$APP/java/com/hypefprint/app/"
+          mv AndroidManifest.xml "$APP/AndroidManifest.xml"
+          mv strings.xml "$APP/res/values/strings.xml"
+          mv accessibility_service.xml "$APP/res/xml/accessibility_service.xml"
+          mv ic_launcher.png "$APP/res/mipmap-xxxhdpi/ic_launcher.png"
+          mv app-build.gradle app/build.gradle
+          echo "Project layout:"
+          find app -type f | sort
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Build debug APK (with build log)
+        run: |
+          set -o pipefail
+          cd "$PROJ"
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build-log.txt"
+
+      - name: Collect APK
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp "$PROJ/app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/out/HypeFprint.apk"
+          ls -lh "$GITHUB_WORKSPACE/out"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HypeFprint-APK
+          path: out/HypeFprint.apk
+          if-no-files-found: error
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HypeFprint-Build-Logs
+          path: build-log.txt
+          if-no-files-found: ignore

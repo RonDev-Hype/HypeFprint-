@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">HypeFprint only draws the fingerprint button on your lock screen. It does not read your screen, your typing or any personal data, and the app has no internet access.</string>
+</resources>
